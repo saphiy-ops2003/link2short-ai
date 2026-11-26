@@ -25,6 +25,11 @@ import {
   resolveAutoDurationSeconds,
 } from "@/lib/auto-duration";
 import {
+  clearAutoPilotSession,
+  readAutoPilotSession,
+  type PersistedAutoPilotSession,
+} from "@/lib/autopilot-session";
+import {
   readStoredDeepAnalysisEnabled,
   saveStoredDeepAnalysisEnabled,
 } from "@/lib/deep-analysis-storage";
@@ -140,6 +145,8 @@ export function Studio() {
   const [autoDurationStrategy, setAutoDurationStrategy] =
     useState<AutoDurationStrategy>("ai-recommended");
   const [autoPilotUrl, setAutoPilotUrl] = useState<string | null>(null);
+  const [resumedAutoPilotSession, setResumedAutoPilotSession] =
+    useState<PersistedAutoPilotSession | null>(null);
   const [autoPilotSeriesPlan, setAutoPilotSeriesPlan] = useState<SeriesPartPlan | undefined>(
     undefined,
   );
@@ -199,6 +206,17 @@ export function Studio() {
             voice: preset.voiceId as ProjectConfig["voice"],
           }));
         }
+        const savedAutoPilot = readAutoPilotSession();
+        if (savedAutoPilot) {
+          setResumedAutoPilotSession(savedAutoPilot);
+          setConfig(savedAutoPilot.config);
+          setAutoDurationStrategy(savedAutoPilot.autoDurationStrategy);
+          setAutoPilotSeriesPlan(savedAutoPilot.seriesPlan);
+          setActiveSeriesPlan(savedAutoPilot.seriesPlan ?? null);
+          setSelectedClusterArticles(savedAutoPilot.clusterArticles);
+          setSelectedRecommendedStance(savedAutoPilot.recommendedStance);
+          setAutoPilotUrl(savedAutoPilot.sourceUrl);
+        }
       } catch {
         // ignore storage errors
       }
@@ -257,6 +275,8 @@ export function Studio() {
       return;
     }
     setError(null);
+    setResumedAutoPilotSession(null);
+    clearAutoPilotSession();
     setConfig((current) => ({ ...current, url: parsed.toString() }));
     setAutoPilotSeriesPlan(seriesPlan);
     setActiveSeriesPlan(seriesPlan ?? null);
@@ -1112,7 +1132,10 @@ export function Studio() {
             seriesPlan={autoPilotSeriesPlan}
             clusterArticles={selectedClusterArticles}
             recommendedStance={selectedRecommendedStance}
+            initialSession={resumedAutoPilotSession}
             onComplete={(result) => {
+              clearAutoPilotSession();
+              setResumedAutoPilotSession(null);
               setAutoPilotUrl(null);
               setAutoPilotSeriesPlan(undefined);
               setDraftJobId(result.jobId);
@@ -1126,15 +1149,21 @@ export function Studio() {
               reach(4);
             }}
             onFallbackToStep1={() => {
+              clearAutoPilotSession();
+              setResumedAutoPilotSession(null);
               setAutoPilotUrl(null);
             }}
             onFallbackToStep2={(jobId, recoveredScenes) => {
+              clearAutoPilotSession();
+              setResumedAutoPilotSession(null);
               setAutoPilotUrl(null);
               setDraftJobId(jobId);
               setScenes(recoveredScenes);
               reach(2);
             }}
             onFallbackToStep4={(result) => {
+              clearAutoPilotSession();
+              setResumedAutoPilotSession(null);
               setAutoPilotUrl(null);
               setDraftJobId(result.jobId);
               setActiveJobId(result.jobId);

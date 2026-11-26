@@ -5,12 +5,21 @@ import {
   CheckCircle2,
   LoaderCircle,
   Pencil,
+  Play,
   RotateCcw,
   Square,
+  Trash2,
   XCircle,
   Zap,
 } from "lucide-react";
 import { AUDIO_EFFECTS_STORAGE_KEY, normalizeAudioEffects } from "@/lib/bgm-catalog";
+import {
+  clearAutoPilotSession,
+  saveAutoPilotSession,
+  type AutoPilotStageInfo,
+  type AutoPilotStageStatus,
+  type PersistedAutoPilotSession,
+} from "@/lib/autopilot-session";
 import { getActiveBrandPreset } from "@/lib/brand-presets";
 import { VIDEO_EFFECTS_STORAGE_KEY, normalizeVideoEffects } from "@/lib/video-effects";
 import { resolveAutoDurationSeconds } from "@/lib/auto-duration";
@@ -56,23 +65,19 @@ interface AutoPilotRunnerProps {
   seriesPlan?: SeriesPartPlan;
   clusterArticles?: TrendingNewsItem[];
   recommendedStance?: DebateStanceMode;
+  initialSession?: PersistedAutoPilotSession | null;
   onComplete: (result: AutoPilotFallbackPayload) => void;
   onFallbackToStep1: () => void;
   onFallbackToStep2: (jobId: string | null, scenes: Scene[]) => void;
   onFallbackToStep4: (result: AutoPilotFallbackPayload) => void;
 }
 
-type StageStatus = "pending" | "running" | "done" | "error";
-
-interface StageInfo {
-  id: 1 | 2 | 3 | 4;
-  title: string;
-  status: StageStatus;
-  detail: string;
-}
+type StageStatus = AutoPilotStageStatus;
+type StageInfo = AutoPilotStageInfo;
 
 interface IntermediateState {
   jobId: string | null;
+  renderJobId: string | null;
   title: string;
   openingHookBanner?: string;
   coverHeadline?: string;
@@ -89,6 +94,18 @@ const INITIAL_STAGES: StageInfo[] = [
   { id: 4, title: "Chặng 4 — Đẩy vào hàng đợi xuất MP4 & Theo dõi tiến độ", status: "pending", detail: "Đang chờ..." },
 ];
 
+function normalizeResumedStages(stages: StageInfo[]): StageInfo[] {
+  return stages.map((stage) =>
+    stage.status === "running"
+      ? {
+          ...stage,
+          status: "error",
+          detail: "Phiên trước bị gián đoạn khi đang xử lý. Bấm 'Tiếp tục tải' để chạy tiếp.",
+        }
+      : stage,
+  );
+}
+
 export function AutoPilotRunner({
   config,
   sourceUrl,
@@ -96,35 +113,105 @@ export function AutoPilotRunner({
   seriesPlan,
   clusterArticles,
   recommendedStance,
+  initialSession = null,
   onComplete,
   onFallbackToStep1,
   onFallbackToStep2,
   onFallbackToStep4,
 }: AutoPilotRunnerProps) {
-  const [stages, setStages] = useState<StageInfo[]>(INITIAL_STAGES);
-  const [failedStage, setFailedStage] = useState<1 | 2 | 3 | 4 | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [running, setRunning] = useState(true);
-  const [renderPercent, setRenderPercent] = useState(0);
+  const [stages, setStages] = useState<StageInfo[]>(() =>
+    initialSession ? normalizeResumedStages(initialSession.stages) : INITIAL_STAGES,
+  );
+  const [failedStage, setFailedStage] = useState<1 | 2 | 3 | 4 | null>(() =>
+    initialSession ? (initialSession.failedStage ?? initialSession.resumeStage) : null,
+  );
+  const [errorMessage, setErrorMessage] = useState<string | null>(() =>
+    initialSession
+      ? (initialSession.errorMessage ??
+        "Phiên tự động trước đó bị gián đoạn khi web đóng. Bấm 'Tiếp tục tải' để chạy tiếp từ chặng này.")
+      : null,
+  );
+  const [isResumed, setIsResumed] = useState<boolean>(() => Boolean(initialSession));
+  const [running, setRunning] = useState<boolean>(() => !initialSession);
+  const [renderPercent, setRenderPercent] = useState<number>(
+    () => initialSession?.renderPercent ?? 0,
+  );
 
   const abortRef = useRef<AbortController | null>(null);
   const stoppedRef = useRef(false);
+  const stagesRef = useRef<StageInfo[]>(stages);
+  const activeStageRef = useRef<1 | 2 | 3 | 4>(initialSession?.resumeStage ?? 1);
   const stateRef = useRef<IntermediateState>({
-    jobId: null,
-    title: articleHost(sourceUrl),
-    scenes: [],
+    jobId: initialSession?.intermediate.jobId ?? null,
+    renderJobId: initialSession?.renderJobId ?? null,
+    title: initialSession?.intermediate.title ?? articleHost(sourceUrl),
+    openingHookBanner: initialSession?.intermediate.openingHookBanner,
+    coverHeadline: initialSession?.intermediate.coverHeadline,
+    scenes: initialSession?.intermediate.scenes ?? [],
     subtitleStyle: readStoredSubtitleStyle(),
     watermark: readStoredWatermark(),
-    renderProgress: 0,
+    renderProgress: initialSession?.renderPercent ?? 0,
   });
+
+  const persistSession = useCallback(
+    (overrides?: {
+      stages?: StageInfo[];
+      resumeStage?: 1 | 2 | 3 | 4;
+      failedStage?: 1 | 2 | 3 | 4 | null;
+      errorMessage?: string | null;
+      renderPercent?: number;
+    }) => {
+      const nextStages = overrides?.stages ?? stagesRef.current;
+      saveAutoPilotSession({
+        version: 1,
+        sourceUrl,
+        config,
+        autoDurationStrategy,
+        ...(seriesPlan ? { seriesPlan } : {}),
+        ...(clusterArticles?.length ? { clusterArticles } : {}),
+        ...(recommendedStance ? { recommendedStance } : {}),
+        stages: nextStages,
+        resumeStage: overrides?.resumeStage ?? activeStageRef.current,
+        failedStage: overrides?.failedStage ?? null,
+        errorMessage: overrides?.errorMessage ?? null,
+        renderJobId: stateRef.current.renderJobId,
+        renderPercent: overrides?.renderPercent ?? stateRef.current.renderProgress,
+        intermediate: {
+          jobId: stateRef.current.jobId,
+          title: stateRef.current.title,
+          ...(stateRef.current.openingHookBanner
+            ? { openingHookBanner: stateRef.current.openingHookBanner }
+            : {}),
+          ...(stateRef.current.coverHeadline
+            ? { coverHeadline: stateRef.current.coverHeadline }
+            : {}),
+          scenes: stateRef.current.scenes,
+        },
+        updatedAt: Date.now(),
+      });
+    },
+    [
+      autoDurationStrategy,
+      clusterArticles,
+      config,
+      recommendedStance,
+      seriesPlan,
+      sourceUrl,
+    ],
+  );
 
   const updateStage = useCallback(
     (id: 1 | 2 | 3 | 4, status: StageStatus, detail: string) => {
-      setStages((current) =>
-        current.map((stage) => (stage.id === id ? { ...stage, status, detail } : stage)),
-      );
+      setStages((current) => {
+        const next = current.map((stage) =>
+          stage.id === id ? { ...stage, status, detail } : stage,
+        );
+        stagesRef.current = next;
+        persistSession({ stages: next, resumeStage: id });
+        return next;
+      });
     },
-    [],
+    [persistSession],
   );
 
   const runFromStage = useCallback(
@@ -133,16 +220,19 @@ export function AutoPilotRunner({
       const controller = new AbortController();
       abortRef.current = controller;
       stoppedRef.current = false;
+      setIsResumed(false);
       setFailedStage(null);
       setErrorMessage(null);
       setRunning(true);
 
       let currentStage: 1 | 2 | 3 | 4 = startStage;
+      activeStageRef.current = startStage;
 
       try {
         // Chặng 1: Phân tích báo + trích ảnh báo
         if (startStage <= 1) {
           currentStage = 1;
+          activeStageRef.current = 1;
           updateStage(1, "running", "Đang đọc bài báo, ước lượng thời lượng & viết kịch bản...");
           const targetDurationSec =
             seriesPlan?.durationSec ??
@@ -202,6 +292,7 @@ export function AutoPilotRunner({
         // Chặng 2: Bù ảnh AI 9:16 (concurrency = 2)
         if (startStage <= 2) {
           currentStage = 2;
+          activeStageRef.current = 2;
           const scenes = stateRef.current.scenes;
           const jobId = stateRef.current.jobId ?? crypto.randomUUID();
           stateRef.current.jobId = jobId;
@@ -283,6 +374,7 @@ export function AutoPilotRunner({
         // Chặng 3: Lồng tiếng ElevenLabs & wordTimings
         if (startStage <= 3) {
           currentStage = 3;
+          activeStageRef.current = 3;
           updateStage(3, "running", "Đang tạo giọng đọc ElevenLabs và khớp phụ đề...");
           const assets = await requestAssetsStream(
             config.voice,
@@ -323,6 +415,7 @@ export function AutoPilotRunner({
 
         // Chặng 4: Đẩy vào hàng đợi xuất MP4 & polling tiến độ %
         currentStage = 4;
+        activeStageRef.current = 4;
         const jobId = stateRef.current.jobId;
         if (!jobId) {
           throw new Error("Thiếu mã phiên để kết xuất video.");
@@ -364,44 +457,106 @@ export function AutoPilotRunner({
         stateRef.current.subtitleStyle = subtitleStyle;
         stateRef.current.watermark = watermark;
 
-        updateStage(4, "running", "Đang đẩy video vào hàng đợi kết xuất...");
-        const totalDurationSec = Math.round(
-          stateRef.current.scenes.reduce((sum, s) => sum + s.durationSec, 0),
-        );
+        let activeRenderJobId = stateRef.current.renderJobId;
+        if (activeRenderJobId) {
+          updateStage(4, "running", "Đang kiểm tra lại tiến trình xuất video trước đó...");
+          try {
+            const existingRes = await fetch(
+              `/api/render/status?jobId=${encodeURIComponent(activeRenderJobId)}`,
+              { cache: "no-store", signal: controller.signal },
+            );
+            if (existingRes.ok) {
+              const existingData = (await existingRes.json()) as {
+                status: "pending" | "rendering" | "completed" | "failed";
+                stage: string;
+                progress: number;
+                outputUrl?: string;
+                srtUrl?: string;
+                coverUrl?: string;
+              };
+              if (
+                existingData.status === "completed" &&
+                existingData.outputUrl &&
+                existingData.srtUrl
+              ) {
+                updateStage(4, "done", "Đã xuất xong file MP4 và phụ đề SRT!");
+                hideNewsUrlInStorage(sourceUrl);
+                clearAutoPilotSession();
+                setRunning(false);
+                onComplete({
+                  jobId: activeRenderJobId,
+                  scenes: stateRef.current.scenes,
+                  exportFiles: {
+                    jobId: activeRenderJobId,
+                    videoUrl: existingData.outputUrl,
+                    srtUrl: existingData.srtUrl,
+                    ...(existingData.coverUrl ? { coverUrl: existingData.coverUrl } : {}),
+                  },
+                  subtitleStyle,
+                  watermark,
+                });
+                return;
+              }
+              if (existingData.status !== "pending" && existingData.status !== "rendering") {
+                activeRenderJobId = null;
+                stateRef.current.renderJobId = null;
+              }
+            } else {
+              activeRenderJobId = null;
+              stateRef.current.renderJobId = null;
+            }
+          } catch (checkErr) {
+            if (stoppedRef.current || controller.signal.aborted) {
+              throw checkErr;
+            }
+            activeRenderJobId = null;
+            stateRef.current.renderJobId = null;
+          }
+        }
 
-        const renderRes = await fetch("/api/render", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            jobId,
-            title: seriesPlan?.title || stateRef.current.title,
-            ...(stateRef.current.coverHeadline
-              ? { coverHeadline: stateRef.current.coverHeadline }
-              : {}),
-            ...(stateRef.current.openingHookBanner
-              ? { openingHookBanner: stateRef.current.openingHookBanner }
-              : {}),
-            sourceUrl,
-            durationSec: totalDurationSec,
-            subtitleStyle,
-            showSubtitles: true,
-            watermark,
-            audioEffects,
-            videoEffects,
-            ...(seriesPlan ? { seriesPart: seriesPlan.partNumber } : {}),
-          }),
-          signal: controller.signal,
-        });
-        const renderPayload = (await renderRes.json()) as {
-          jobId?: string;
-          error?: string;
-        };
-        if (!renderRes.ok || !renderPayload.jobId) {
-          throw new Error(renderPayload.error ?? "Không thể đưa video vào hàng đợi kết xuất.");
+        if (!activeRenderJobId) {
+          updateStage(4, "running", "Đang đẩy video vào hàng đợi kết xuất...");
+          const totalDurationSec = Math.round(
+            stateRef.current.scenes.reduce((sum, s) => sum + s.durationSec, 0),
+          );
+
+          const renderRes = await fetch("/api/render", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              jobId,
+              title: seriesPlan?.title || stateRef.current.title,
+              ...(stateRef.current.coverHeadline
+                ? { coverHeadline: stateRef.current.coverHeadline }
+                : {}),
+              ...(stateRef.current.openingHookBanner
+                ? { openingHookBanner: stateRef.current.openingHookBanner }
+                : {}),
+              sourceUrl,
+              durationSec: totalDurationSec,
+              subtitleStyle,
+              showSubtitles: true,
+              watermark,
+              audioEffects,
+              videoEffects,
+              ...(seriesPlan ? { seriesPart: seriesPlan.partNumber } : {}),
+            }),
+            signal: controller.signal,
+          });
+          const renderPayload = (await renderRes.json()) as {
+            jobId?: string;
+            error?: string;
+          };
+          if (!renderRes.ok || !renderPayload.jobId) {
+            throw new Error(renderPayload.error ?? "Không thể đưa video vào hàng đợi kết xuất.");
+          }
+          activeRenderJobId = renderPayload.jobId;
+          stateRef.current.renderJobId = activeRenderJobId;
+          persistSession({ resumeStage: 4 });
         }
 
         try {
-          window.localStorage.setItem("link2short_active_render_job", renderPayload.jobId);
+          window.localStorage.setItem("link2short_active_render_job", activeRenderJobId);
           window.dispatchEvent(new Event("link2short-render-started"));
         } catch {
           // ignore storage errors
@@ -414,7 +569,7 @@ export function AutoPilotRunner({
           await sleepWithAbort(1500, controller.signal);
 
           const statusRes = await fetch(
-            `/api/render/status?jobId=${encodeURIComponent(renderPayload.jobId)}`,
+            `/api/render/status?jobId=${encodeURIComponent(activeRenderJobId)}`,
             { cache: "no-store", signal: controller.signal },
           );
           const statusData = (await statusRes.json()) as {
@@ -432,6 +587,7 @@ export function AutoPilotRunner({
             throw new Error(statusData.error ?? "Không đọc được tiến trình kết xuất.");
           }
 
+          stateRef.current.renderProgress = statusData.progress;
           setRenderPercent(statusData.progress);
           const frameText =
             statusData.totalFrames > 0
@@ -446,12 +602,13 @@ export function AutoPilotRunner({
           ) {
             updateStage(4, "done", "Đã xuất xong file MP4 và phụ đề SRT!");
             hideNewsUrlInStorage(sourceUrl);
+            clearAutoPilotSession();
             setRunning(false);
             onComplete({
-              jobId: renderPayload.jobId,
+              jobId: activeRenderJobId,
               scenes: stateRef.current.scenes,
               exportFiles: {
-                jobId: renderPayload.jobId,
+                jobId: activeRenderJobId,
                 videoUrl: statusData.outputUrl,
                 srtUrl: statusData.srtUrl,
                 ...(statusData.coverUrl ? { coverUrl: statusData.coverUrl } : {}),
@@ -463,6 +620,7 @@ export function AutoPilotRunner({
           }
 
           if (statusData.status === "failed") {
+            stateRef.current.renderJobId = null;
             throw new Error(statusData.error ?? "Kết xuất video thất bại.");
           }
         }
@@ -475,6 +633,11 @@ export function AutoPilotRunner({
         updateStage(currentStage, "error", message);
         setFailedStage(currentStage);
         setErrorMessage(message);
+        persistSession({
+          resumeStage: currentStage,
+          failedStage: currentStage,
+          errorMessage: message,
+        });
         setRunning(false);
       }
     },
@@ -485,6 +648,7 @@ export function AutoPilotRunner({
       config.style,
       config.voice,
       onComplete,
+      persistSession,
       recommendedStance,
       seriesPlan,
       sourceUrl,
@@ -493,6 +657,12 @@ export function AutoPilotRunner({
   );
 
   useEffect(() => {
+    if (initialSession) {
+      return () => {
+        stoppedRef.current = true;
+        abortRef.current?.abort();
+      };
+    }
     const timer = window.setTimeout(() => {
       void runFromStage(1);
     }, 0);
@@ -501,17 +671,18 @@ export function AutoPilotRunner({
       stoppedRef.current = true;
       abortRef.current?.abort();
     };
-  }, [runFromStage]);
+  }, [initialSession, runFromStage]);
 
   function handleStop() {
     stoppedRef.current = true;
     abortRef.current?.abort();
     setRunning(false);
+    clearAutoPilotSession();
 
     const hasStage4Started = stages[3]?.status === "running" || stages[3]?.status === "done";
     if (hasStage4Started && stateRef.current.jobId) {
       onFallbackToStep4({
-        jobId: stateRef.current.jobId,
+        jobId: stateRef.current.renderJobId ?? stateRef.current.jobId,
         scenes: stateRef.current.scenes,
         exportFiles: null,
         subtitleStyle: stateRef.current.subtitleStyle,
@@ -606,14 +777,24 @@ export function AutoPilotRunner({
               onClick={() => {
                 void runFromStage(failedStage);
               }}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 to-indigo-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-110"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#FFD700] to-amber-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition hover:brightness-110"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Thử lại chặng này
+              {isResumed ? (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Tiếp tục tải
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Thử lại chặng này
+                </>
+              )}
             </button>
             <button
               type="button"
               onClick={() => {
+                clearAutoPilotSession();
                 if (stateRef.current.scenes.length > 0) {
                   onFallbackToStep2(stateRef.current.jobId, stateRef.current.scenes);
                 } else {
@@ -624,6 +805,17 @@ export function AutoPilotRunner({
             >
               <Pencil className="h-3.5 w-3.5" />
               Chuyển sang sửa thủ công
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearAutoPilotSession();
+                onFallbackToStep1();
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border border-zinc-800 px-3.5 py-2.5 text-xs font-medium text-zinc-400 hover:border-rose-500/50 hover:text-rose-200"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Hủy &amp; quay lại
             </button>
           </div>
         </div>
