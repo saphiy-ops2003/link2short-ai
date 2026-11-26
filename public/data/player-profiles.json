@@ -1,0 +1,114 @@
+[
+  {
+    "id": "u17-tay-ban-nha",
+    "displayName": "U17 Tây Ban Nha",
+    "aliases": [
+      "U17 Tây Ban Nha",
+      "U17 Tay Ban Nha",
+      "Ban Nha"
+    ],
+    "appearances": [
+      {
+        "basename": "e60a33bb-0cfd-4264-b642-0242e6a19d69",
+        "title": "15 bàn không gỡ, sức mạnh hủy diệt của U17 Tây Ban Nha chờ đợi.",
+        "createdAt": "2026-11-26T08:38:14.680Z",
+        "keyAngle": "15 bàn không gỡ, sức mạnh hủy diệt của U17 Tây Ban Nha chờ đợi."
+      }
+    ],
+    "updatedAt": "2026-11-26T08:38:14.692Z"
+  },
+  {
+    "id": "trung-quoc",
+    "displayName": "Trung Quốc",
+    "aliases": [
+      "Trung Quốc",
+      "Trung Quoc"
+    ],
+    "appearances": [
+      {
+        "basename": "b810a85c-0ccc-4431-8a58-7170db6f5a2e",
+        "title": "Tỷ lệ thắng 74,2% của Trung Quốc, liệu họ sẽ dập tắt Fiji trong trận quyết định?",
+        "createdAt": "2026-11-26T08:55:33.072Z",
+        "keyAngle": "Tỷ lệ thắng 74,2% của Trung Quốc, liệu họ sẽ dập tắt Fiji trong trận quyết định?"
+      }
+    ],
+    "updatedAt": "2026-11-26T08:55:33.089Z"
+  },
+  {
+    "id": "le-trong-dai-nhan",
+    "displayName": "Lê Trọng Đại Nhân",
+    "aliases": [
+      "Lê Trọng Đại Nhân",
+      "Le Trong Dai Nhan",
+      "Dai Nhan"
+    ],
+    "position": "tiền đạo",
+    "appearances": [
+      {
+        "basename": "f01472a0-25f8-44db-a6dc-6b040e80ad7a",
+        "title": "Lê Trọng Đại Nhân ghi bàn gỡ hòa 2-2 phút 58, U17 Việt Nam chinh phục New Zealand!",
+        "createdAt": "2026-11-26T11:10:02.273Z",
+        "keyAngle": "Lê Trọng Đại Nhân quyết định trận đấu ở phút 58, mang về bàn gỡ hòa 2-2 và giúp U17 Việt Nam chinh phục New Zealand. Các bạn nghĩ sao về tiề"
+      }
+    ],
+    "updatedAt": "2026-11-26T11:10:02.293Z"
+  },
+  {
+    "id": "new-zealand",
+    "displayName": "New Zealand",
+    "aliases": [
+      "New Zealand"
+    ],
+    "position": "tiền đạo",
+    "appearances": [
+      {
+        "basename": "f01472a0-25f8-44db-a6dc-6b040e80ad7a",
+        "title": "Lê Trọng Đại Nhân ghi bàn gỡ hòa 2-2 phút 58, U17 Việt Nam chinh phục New Zealand!",
+        "createdAt": "2026-11-26T11:10:02.273Z",
+        "keyAngle": "Lê Trọng Đại Nhân quyết định trận đấu ở phút 58, mang về bàn gỡ hòa 2-2 và giúp U17 Việt Nam chinh phục New Zealand. Các bạn nghĩ sao về tiề"
+      }
+    ],
+    "updatedAt": "2026-11-26T11:10:02.293Z"
+  },
+  {
+    "id": "u17-world-cup",
+    "displayName": "U17 World Cup",
+    "aliases": [
+      "U17 World Cup",
+      "World Cup"
+    ],
+    "appearances": [
+      {
+        "basename": "21487677-a07d-473d-a0bf-a73042265b0b",
+        "title": "[PHẦN 2] [Trực tiếp] U17 World Cup: Việt Nam - Mali (Phần 2)",
+        "createdAt": "2026-11-26T13:07:19.501Z",
+        "keyAngle": "[PHẦN 2] [Trực tiếp] U17 World Cup: Việt Nam - Mali (Phần 2)"
+      },
+      {
+        "basename": "f214c722-578f-4cbb-994e-fccf8b1db4cc",
+        "title": "[PHẦN 1] [Trực tiếp] U17 World Cup: Việt Nam - Mali (Phần 1)",
+        "createdAt": "2026-11-26T13:01:52.897Z",
+        "keyAngle": "[PHẦN 1] [Trực tiếp] U17 World Cup: Việt Nam - Mali (Phần 1)"
+      }
+    ],
+    "updatedAt": "2026-11-26T13:07:19.528Z"
+  },
+  {
+    "id": "nhat-ban",
+    "displayName": "Nhật Bản",
+    "aliases": [
+      "Nhật Bản",
+      "Nhat Ban"
+    ],
+    "position": "tiền đạo",
+    "appearances": [
+      {
+        "basename": "0bcc2d81-9c30-49c9-9136-7662dfc98035",
+        "title": "Năm bàn thắng trong vòng loại, tiền đạo Honduras có đủ sức hạ Nhật Bản không?",
+        "createdAt": "2026-11-26T13:31:40.766Z",
+        "keyAngle": "Honduras đã ghi 5 bàn trong vòng loại, nhưng Nhật Bản sẵn sàng áp dụng sơ đồ 4-2-3-1. Liệu chiến thuật nhanh gấp có thể đánh bại sức mạnh th"
+      }
+    ],
+    "updatedAt": "2026-11-26T13:31:40.815Z"
+  }
+]

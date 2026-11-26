@@ -1,0 +1,47 @@
+---
+description: Link2Short AI stack, dark UI, API errors, secrets, FFmpeg, and Gemini conventions
+alwaysApply: true
+---
+
+# Link2Short AI
+
+The Next.js app lives in `link2short-ai/`. Read `node_modules/next/dist/docs/` before using unfamiliar Next.js APIs; this version differs from older training data.
+
+## Stack
+- Next.js App Router, TypeScript, Tailwind CSS, Lucide React (`lucide-react` only for icons).
+
+## UI
+- Dark mode: page `bg-slate-950`, borders `border-zinc-800`, accents `violet-500` / `indigo-500`.
+
+## TypeScript
+- Strict interfaces for props, request bodies, and AI JSON. Do not use `any`.
+
+## API routes
+- Keep handlers small. Wrap them in try/catch and return Vietnamese messages the user can act on.
+
+```ts
+export async function POST(request: Request) {
+  try {
+    const body = (await request.json()) as CreateJobBody;
+    return Response.json({ ok: true });
+  } catch (error) {
+    console.error(error);
+    return Response.json(
+      { error: "Không thể xử lý yêu cầu. Vui lòng thử lại." },
+      { status: 500 },
+    );
+  }
+}
+```
+
+## Secrets
+- Read keys from `process.env`. Never hardcode them. Add every new name to `.env.example` with an empty value.
+
+## Video
+- Render with `fluent-ffmpeg`, `ffmpeg-static`, and `ffprobe-static`. Point FFmpeg and FFprobe at those static binaries so Windows does not need a manual PATH install.
+
+## Gemini
+- Call Gemini with `@google/genai` and structured JSON that matches a TypeScript interface.
+
+## Workflow
+- Implement one step at a time. Run the TypeScript check and fix errors before finishing a task.
