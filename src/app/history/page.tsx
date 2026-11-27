@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { BrandPresetSelector } from "@/components/BrandPresetSelector";
 import { HeaderStatusBar } from "@/components/HeaderStatusBar";
@@ -44,6 +45,7 @@ export default function HistoryPage() {
   const [deletingFile, setDeletingFile] = useState<string | null>(null);
   const [copiedFile, setCopiedFile] = useState<string | null>(null);
   const [copiedPinnedFile, setCopiedPinnedFile] = useState<string | null>(null);
+  const [uploadingCoverFile, setUploadingCoverFile] = useState<string | null>(null);
   const [selectedItem, setSelectedItem] = useState<HistoryItem | null>(null);
 
   const fetchHistoryItems = useCallback(async () => {
@@ -137,6 +139,44 @@ export default function HistoryPage() {
       }, 2000);
     } catch {
       // ignore clipboard errors
+    }
+  }
+
+  async function handleUploadHistoryCover(item: HistoryItem, file: File) {
+    const jobId = item.filename.replace(/\.mp4$/i, "");
+    setUploadingCoverFile(item.filename);
+    setError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("jobId", jobId);
+      formData.append("mode", "output");
+
+      const response = await fetch("/api/upload-cover", {
+        method: "POST",
+        body: formData,
+      });
+      const payload = (await response.json()) as { coverUrl?: string; error?: string };
+      if (!response.ok || !payload.coverUrl) {
+        throw new Error(payload.error ?? "Không thể tải ảnh bìa lên.");
+      }
+
+      setItems((current) =>
+        current.map((entry) =>
+          entry.filename === item.filename
+            ? { ...entry, coverUrl: payload.coverUrl }
+            : entry,
+        ),
+      );
+      setSelectedItem((current) =>
+        current && current.filename === item.filename
+          ? { ...current, coverUrl: payload.coverUrl }
+          : current,
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Không thể tải ảnh bìa lên.");
+    } finally {
+      setUploadingCoverFile((current) => (current === item.filename ? null : current));
     }
   }
 
@@ -407,6 +447,27 @@ export default function HistoryPage() {
                           Tải ảnh bìa
                         </a>
                       ) : null}
+                      <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs font-medium text-amber-200 transition hover:bg-amber-500/20">
+                        {uploadingCoverFile === item.filename ? (
+                          <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="h-3.5 w-3.5" />
+                        )}
+                        {item.coverUrl ? "Đổi ảnh bìa" : "Gắn ảnh bìa"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          disabled={uploadingCoverFile === item.filename}
+                          className="sr-only"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.currentTarget.value = "";
+                            if (file) {
+                              void handleUploadHistoryCover(item, file);
+                            }
+                          }}
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={() => setSelectedItem(item)}
@@ -458,6 +519,8 @@ export default function HistoryPage() {
       {selectedItem ? (
         <HistoryDetailModal
           item={selectedItem}
+          onCoverUpload={handleUploadHistoryCover}
+          uploadingCover={uploadingCoverFile === selectedItem.filename}
           onSocialCopyGenerated={(filename, nextCopy) => {
             setItems((current) =>
               current.map((entry) =>

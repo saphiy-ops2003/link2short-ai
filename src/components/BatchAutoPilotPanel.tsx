@@ -12,6 +12,7 @@ import {
   LoaderCircle,
   RotateCcw,
   Square,
+  Upload,
   XCircle,
 } from "lucide-react";
 import { dispatchRefreshSystemStatus } from "@/components/HeaderStatusBar";
@@ -60,6 +61,7 @@ export interface BatchItemState {
   jobId?: string;
   outputUrl?: string;
   coverUrl?: string;
+  customCoverUrl?: string;
   srtUrl?: string;
   error?: string;
 }
@@ -94,6 +96,9 @@ export function BatchAutoPilotPanel({
     })),
   );
 
+  const [brokenThumbnails, setBrokenThumbnails] = useState<Record<string, boolean>>({});
+  const [uploadingCoverIds, setUploadingCoverIds] = useState<Record<string, boolean>>({});
+  const [coverUploadError, setCoverUploadError] = useState<string | null>(null);
   const itemsRef = useRef<BatchItemState[]>(items);
   const preparingRef = useRef(false);
   const mountedRef = useRef(true);
@@ -157,6 +162,15 @@ export function BatchAutoPilotPanel({
 
         const jobId = analyzePayload.jobId ?? crypto.randomUUID();
         const scenes: Scene[] = [...analyzePayload.scenes];
+        const latestItem = itemsRef.current.find((entry) => entry.id === item.id);
+        if (latestItem?.customCoverUrl && scenes.length > 0) {
+          scenes[0] = {
+            ...scenes[0],
+            imageUrl: latestItem.customCoverUrl,
+            imageSource: "upload",
+            isCoverImage: true,
+          };
+        }
         narrationsMapRef.current.set(
           item.id,
           scenes.map((scene) => scene.narration),
@@ -522,6 +536,61 @@ export function BatchAutoPilotPanel({
       item.status === "rendering",
   );
 
+  async function handleUploadCover(item: BatchItemState, file: File) {
+    setCoverUploadError(null);
+    setUploadingCoverIds((prev) => ({ ...prev, [item.id]: true }));
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      if (item.jobId && item.status === "completed") {
+        formData.append("jobId", item.jobId);
+        formData.append("mode", "output");
+      } else {
+        formData.append("mode", "temp");
+      }
+
+      const response = await fetch("/api/upload-cover", {
+        method: "POST",
+        body: formData,
+      });
+      const payload = (await response.json()) as {
+        coverUrl?: string;
+        error?: string;
+      };
+      if (!response.ok || !payload.coverUrl) {
+        throw new Error(payload.error ?? "Không thể tải ảnh bìa lên.");
+      }
+
+      setBrokenThumbnails((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+
+      if (item.jobId && item.status === "completed") {
+        updateItem(item.id, {
+          coverUrl: payload.coverUrl,
+          thumbnail: payload.coverUrl,
+        });
+      } else {
+        updateItem(item.id, {
+          customCoverUrl: payload.coverUrl,
+          thumbnail: payload.coverUrl,
+        });
+      }
+    } catch (caught) {
+      setCoverUploadError(
+        caught instanceof Error ? caught.message : "Không thể tải ảnh bìa lên.",
+      );
+    } finally {
+      setUploadingCoverIds((prev) => {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+    }
+  }
+
   return (
     <section className="flex flex-col gap-5 rounded-3xl border border-zinc-800 bg-slate-900/70 p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
@@ -578,24 +647,69 @@ export function BatchAutoPilotPanel({
         />
       </div>
 
+      {coverUploadError ? (
+        <p role="alert" className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-200">
+          {coverUploadError}
+        </p>
+      ) : null}
+
       <div className="flex flex-col gap-3">
-        {items.map((item) => (
+        {items.map((item) => {
+          const displayThumb =
+            item.coverUrl ||
+            item.customCoverUrl ||
+            (!brokenThumbnails[item.id] ? item.thumbnail : undefined);
+          const isUploadingCover = Boolean(uploadingCoverIds[item.id]);
+
+          return (
           <article
             key={item.id}
             className="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-slate-950/80 p-4 sm:flex-row sm:items-center"
           >
-            {item.thumbnail ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={item.thumbnail}
-                alt={item.title}
-                className="h-16 w-24 shrink-0 rounded-xl border border-zinc-800 bg-black object-cover"
+            <label
+              title="Bấm để tải ảnh bìa lên"
+              className="group relative flex h-16 w-24 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-zinc-800 bg-slate-900 text-zinc-500 transition hover:border-[#FFD700]/60"
+            >
+              {displayThumb ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={displayThumb}
+                  alt={item.title}
+                  onError={() =>
+                    setBrokenThumbnails((prev) => ({ ...prev, [item.id]: true }))
+                  }
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex flex-col items-center gap-1 text-[10px] text-zinc-400">
+                  <Upload className="h-4 w-4 text-[#FFD700]" />
+                  <span>Gắn bìa</span>
+                </div>
+              )}
+              <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-[10px] font-medium text-white opacity-0 transition group-hover:opacity-100">
+                {isUploadingCover ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin text-[#FFD700]" />
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <Upload className="h-3 w-3" />
+                    Đổi bìa
+                  </span>
+                )}
+              </span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={isUploadingCover}
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) {
+                    void handleUploadCover(item, file);
+                  }
+                }}
               />
-            ) : (
-              <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-slate-900 text-zinc-500">
-                <ImageIcon className="h-5 w-5" />
-              </div>
-            )}
+            </label>
 
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -655,6 +769,27 @@ export function BatchAutoPilotPanel({
                       Tải ảnh bìa
                     </a>
                   ) : null}
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20">
+                    {isUploadingCover ? (
+                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {item.coverUrl ? "Đổi ảnh bìa" : "Gắn ảnh bìa"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      disabled={isUploadingCover}
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.currentTarget.value = "";
+                        if (file) {
+                          void handleUploadCover(item, file);
+                        }
+                      }}
+                    />
+                  </label>
                   <Link
                     href="/history"
                     className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-violet-400"
@@ -666,7 +801,8 @@ export function BatchAutoPilotPanel({
               ) : null}
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

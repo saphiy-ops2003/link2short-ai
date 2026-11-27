@@ -1,5 +1,5 @@
 import { isJobId } from "@/lib/jobs";
-import { listRecentJobStates, readJobState } from "@/lib/render-queue";
+import { isJobQueuedOrRunning, listRecentJobStates, readJobState } from "@/lib/render-queue";
 
 const NO_CACHE_HEADERS = {
   "Cache-Control": "no-store, max-age=0",
@@ -26,7 +26,12 @@ export async function GET(request: Request) {
         );
       }
 
-      return Response.json(state, { headers: NO_CACHE_HEADERS });
+      const interrupted =
+        (state.status === "pending" || state.status === "rendering") &&
+        !isJobQueuedOrRunning(jobId) &&
+        Date.now() - state.updatedAt > 5000;
+
+      return Response.json({ ...state, interrupted }, { headers: NO_CACHE_HEADERS });
     }
 
     const jobs = await listRecentJobStates();

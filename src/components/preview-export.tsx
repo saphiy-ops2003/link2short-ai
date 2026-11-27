@@ -187,6 +187,9 @@ export function PreviewExport({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadLogoError, setUploadLogoError] = useState<string | null>(null);
+  const [uploadedCoverUrl, setUploadedCoverUrl] = useState<string | null>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadCoverError, setUploadCoverError] = useState<string | null>(null);
   const [sfxUrls, setSfxUrls] = useState<Partial<Record<ActiveSfxType, string>>>({});
   const [bgmUrls, setBgmUrls] = useState<Partial<Record<BgmTrackId, string>>>({});
   const [activeTab, setActiveTab] = useState<
@@ -732,15 +735,45 @@ export function PreviewExport({
             </div>
           </div>
 
-          {exportFiles ? (
+          {exportFiles ? (() => {
+            const effectiveCoverUrl = uploadedCoverUrl ?? exportFiles.coverUrl;
+            const handleUploadExportCover = async (file: File) => {
+              setUploadCoverError(null);
+              setUploadingCover(true);
+              try {
+                const formData = new FormData();
+                formData.append("file", file);
+                formData.append("jobId", exportFiles.jobId);
+                formData.append("mode", "output");
+                const response = await fetch("/api/upload-cover", {
+                  method: "POST",
+                  body: formData,
+                });
+                const payload = (await response.json()) as {
+                  coverUrl?: string;
+                  error?: string;
+                };
+                if (!response.ok || !payload.coverUrl) {
+                  throw new Error(payload.error ?? "Không thể tải ảnh bìa lên.");
+                }
+                setUploadedCoverUrl(payload.coverUrl);
+              } catch (caught) {
+                setUploadCoverError(
+                  caught instanceof Error ? caught.message : "Không thể tải ảnh bìa lên.",
+                );
+              } finally {
+                setUploadingCover(false);
+              }
+            };
+            return (
             <div className="flex flex-col gap-3 rounded-2xl border border-violet-500/30 bg-violet-500/10 p-4">
               <p className="text-sm font-medium text-violet-200">
-                Video MP4, phụ đề SRT{exportFiles.coverUrl ? " và ảnh bìa Cover" : ""} đã sẵn sàng để tải xuống.
+                Video MP4, phụ đề SRT{effectiveCoverUrl ? " và ảnh bìa Cover" : ""} đã sẵn sàng để tải xuống.
               </p>
-              {exportFiles.coverUrl ? (
+              {effectiveCoverUrl ? (
                 <div className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-slate-950/70 p-2.5">
                   <img
-                    src={exportFiles.coverUrl}
+                    src={effectiveCoverUrl}
                     alt="Ảnh bìa Cover 1080x1920"
                     className="h-24 w-14 shrink-0 rounded-lg border border-zinc-700 object-cover"
                   />
@@ -754,7 +787,12 @@ export function PreviewExport({
                   </div>
                 </div>
               ) : null}
-              <div className="flex flex-col gap-2.5 sm:flex-row">
+              {uploadCoverError ? (
+                <p role="alert" className="text-xs text-rose-300">
+                  {uploadCoverError}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-2.5">
                 <a
                   href={exportFiles.videoUrl}
                   download={`${slug}.mp4`}
@@ -771,9 +809,9 @@ export function PreviewExport({
                   <Captions className="h-4 w-4" />
                   Tải .srt
                 </a>
-                {exportFiles.coverUrl ? (
+                {effectiveCoverUrl ? (
                   <a
-                    href={exportFiles.coverUrl}
+                    href={effectiveCoverUrl}
                     download={`${slug}-cover.jpg`}
                     className="inline-flex flex-1 items-center justify-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-200 hover:border-emerald-400 hover:bg-emerald-500/20"
                   >
@@ -781,9 +819,31 @@ export function PreviewExport({
                     Tải ảnh bìa (.jpg)
                   </a>
                 ) : null}
+                <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-200 hover:border-amber-400 hover:bg-amber-500/20">
+                  {uploadingCover ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="h-4 w-4" />
+                  )}
+                  {effectiveCoverUrl ? "Đổi ảnh bìa" : "Gắn ảnh bìa"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={uploadingCover}
+                    className="sr-only"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.currentTarget.value = "";
+                      if (file) {
+                        void handleUploadExportCover(file);
+                      }
+                    }}
+                  />
+                </label>
               </div>
             </div>
-          ) : null}
+            );
+          })() : null}
 
           <div className="flex flex-col gap-2 border-t border-zinc-800 pt-4 sm:flex-row">
             <button

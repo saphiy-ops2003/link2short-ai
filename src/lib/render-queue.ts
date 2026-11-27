@@ -32,6 +32,7 @@ interface QueueEntry {
 interface RenderQueueSingleton {
   queue: QueueEntry[];
   running: boolean;
+  activeJobId?: string;
 }
 
 declare global {
@@ -164,6 +165,14 @@ export function hasActiveRenderJob(): boolean {
   return singleton.running || singleton.queue.length > 0;
 }
 
+export function isJobQueuedOrRunning(jobId: string): boolean {
+  const singleton = getQueueSingleton();
+  if (singleton.activeJobId === jobId) {
+    return true;
+  }
+  return singleton.queue.some((entry) => entry.jobId === jobId);
+}
+
 export function enqueueRenderJob(jobId: string, runner: () => Promise<void>): void {
   const singleton = getQueueSingleton();
   if (singleton.queue.some((entry) => entry.jobId === jobId)) {
@@ -187,11 +196,16 @@ async function drainRenderQueue(): Promise<void> {
       if (!next) {
         continue;
       }
+      singleton.activeJobId = next.jobId;
       try {
         await ensureBgmFilesReady();
         await next.runner();
       } catch (error) {
         console.error(`[render-queue] Job ${next.jobId} failed:`, error);
+      } finally {
+        if (singleton.activeJobId === next.jobId) {
+          singleton.activeJobId = undefined;
+        }
       }
     }
   } finally {

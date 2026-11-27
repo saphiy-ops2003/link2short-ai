@@ -10,6 +10,7 @@ import {
   Image as ImageIcon,
   LoaderCircle,
   Sparkles,
+  Upload,
   X,
 } from "lucide-react";
 import { getActiveBrandPreset } from "@/lib/brand-presets";
@@ -32,12 +33,16 @@ export interface HistoryVideoDetailItem {
 interface HistoryDetailModalProps {
   item: HistoryVideoDetailItem;
   onSocialCopyGenerated?: (filename: string, socialCopy: SocialCopy) => void;
+  onCoverUpload?: (item: HistoryVideoDetailItem, file: File) => Promise<void> | void;
+  uploadingCover?: boolean;
   onClose: () => void;
 }
 
 export function HistoryDetailModal({
   item,
   onSocialCopyGenerated,
+  onCoverUpload,
+  uploadingCover = false,
   onClose,
 }: HistoryDetailModalProps) {
   const [socialCopy, setSocialCopy] = useState<SocialCopy | undefined>(item.socialCopy);
@@ -184,6 +189,30 @@ export function HistoryDetailModal({
                   </a>
                 ) : null}
               </div>
+
+              {onCoverUpload ? (
+                <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 font-medium text-amber-200 transition hover:bg-amber-500/20">
+                  {uploadingCover ? (
+                    <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5" />
+                  )}
+                  {item.coverUrl ? "Đổi ảnh bìa" : "Tải ảnh bìa lên"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={uploadingCover}
+                    className="sr-only"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.currentTarget.value = "";
+                      if (file) {
+                        void onCoverUpload(item, file);
+                      }
+                    }}
+                  />
+                </label>
+              ) : null}
 
               {item.sourceUrl ? (
                 <a

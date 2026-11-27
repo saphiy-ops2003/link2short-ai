@@ -110,5 +110,23 @@
       }
     ],
     "updatedAt": "2026-11-26T13:31:40.815Z"
+  },
+  {
+    "id": "cdv-indonesia",
+    "displayName": "CĐV Indonesia",
+    "aliases": [
+      "CĐV Indonesia",
+      "CDV Indonesia"
+    ],
+    "birthYear": "1997",
+    "appearances": [
+      {
+        "basename": "23468997-2f09-4280-a66d-a8b12f054337",
+        "title": "CĐV Indonesia dậy sóng vì suýt bị U17 Việt Nam phá kỷ lục lịch sử ở World Cup",
+        "createdAt": "2026-11-27T07:54:55.772Z",
+        "keyAngle": "CĐV Indonesia dậy sóng vì suýt bị U17 Việt Nam phá kỷ lục lịch sử ở World Cup"
+      }
+    ],
+    "updatedAt": "2026-11-27T07:54:55.786Z"
   }
 ]

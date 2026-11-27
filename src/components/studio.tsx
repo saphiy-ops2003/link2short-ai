@@ -240,9 +240,27 @@ export function Studio() {
     };
     window.addEventListener(PRESET_CHANGED_EVENT, handlePresetChanged);
 
+    const handleOpenAutoPilotResume = () => {
+      const saved = readAutoPilotSession();
+      if (!saved) {
+        return;
+      }
+      setResumedAutoPilotSession(saved);
+      setConfig(saved.config);
+      setAutoDurationStrategy(saved.autoDurationStrategy);
+      setAutoPilotSeriesPlan(saved.seriesPlan);
+      setActiveSeriesPlan(saved.seriesPlan ?? null);
+      setSelectedClusterArticles(saved.clusterArticles);
+      setSelectedRecommendedStance(saved.recommendedStance);
+      setStep(1);
+      setAutoPilotUrl(saved.sourceUrl);
+    };
+    window.addEventListener("link2short-open-autopilot-resume", handleOpenAutoPilotResume);
+
     return () => {
       active = false;
       window.removeEventListener(PRESET_CHANGED_EVENT, handlePresetChanged);
+      window.removeEventListener("link2short-open-autopilot-resume", handleOpenAutoPilotResume);
     };
   }, []);
 
